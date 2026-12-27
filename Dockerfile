@@ -12,5 +12,8 @@ RUN npm run build
 
 # Steg 2: typ en mini Nginx-webbserver som inte kör som root (syftet är DevSecOps) och visar dist/ på port 8080.
 FROM nginxinc/nginx-unprivileged:alpine
+USER root
+RUN apk upgrade --no-cache brotli-libs
+USER 101
 COPY --from=builder /app/dist /usr/share/nginx/html
 EXPOSE 8080
