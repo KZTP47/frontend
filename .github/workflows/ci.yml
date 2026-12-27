@@ -59,3 +59,12 @@ jobs:
           tags: |
             ghcr.io/kztp47/frontend:latest
             ghcr.io/kztp47/frontend:${{ github.sha }}
+
+      - name: Containerskanning med Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ghcr.io/kztp47/frontend:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
