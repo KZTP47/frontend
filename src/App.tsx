@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { useAuth0 } from '@auth0/auth0-react'
 
 // Adresserna till våra två backend-API:er (dvs vi har Go på 8081 och Python på 8082).
 const RESOURCE_API = import.meta.env.VITE_RESOURCE_API || 'http://localhost:8081'
 const BOOKING_API = import.meta.env.VITE_BOOKING_API || 'http://localhost:8082'
+const ROLE_CLAIM = 'https://bokningsportalen.local/role'
 
 // Detta e mallen för en resurs från Go-tjänsten.
 type Resource = {
@@ -25,7 +27,8 @@ type Booking = {
 }
 
 export default function App() {
-  const [token, setToken] = useState('dev-member-1')
+  const { isLoading, isAuthenticated, user, loginWithRedirect, logout, getAccessTokenSilently } = useAuth0()
+  const role = (user?.[ROLE_CLAIM] as string | undefined) || 'member'
   const [resources, setResources] = useState<Resource[]>([])
   // En egen lista i minnet för bokningarna som hämtas från Python.
   const [bookings, setBookings] = useState<Booking[]>([])
@@ -35,8 +38,10 @@ export default function App() {
   En hjälpfunktion som bygger ihop headers (vårt pass "Bearer ..." + att vi skickar JSON)
   så vi slipper skriva om samma rad i varje fetch-anrop.
   */
-  const authHeaders = (): Record<string, string> =>
-    token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json' }
+  const authHeaders = async (): Promise<Record<string, string>> => {
+    const token = await getAccessTokenSilently()
+    return { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+  }
 
   /*
   här hämtar både resurser (från Go) och bokningar (från Python) samtidigt med Promise.all.
@@ -45,9 +50,10 @@ export default function App() {
   */
   const loadData = async () => {
     setError('')
+    const headers = await authHeaders()
     const [rRes, bRes] = await Promise.all([
-      fetch(`${RESOURCE_API}/resources`, { headers: authHeaders() }),
-      fetch(`${BOOKING_API}/bookings`, { headers: authHeaders() }),
+      fetch(`${RESOURCE_API}/resources`, { headers }),
+      fetch(`${BOOKING_API}/bookings`, { headers }),
     ])
     if (!rRes.ok || !bRes.ok) {
       setResources([])
@@ -59,10 +65,11 @@ export default function App() {
     setBookings(await bRes.json())
   }
 
-  // Kör loadData automatiskt vid start och varje gång du byter användare i rullgardinen.
+  // Kör loadData automatiskt så fort du loggar in med Auth0.
   useEffect(() => {
+    if (!isAuthenticated) return
     loadData().catch(() => setError('Kunde inte nå Go (8081) eller Python (8082)'))
-  }, [token])
+  }, [isAuthenticated])
 
   /*
   Detta körs när man klickar på knappen "Boka" bredvid en resurs.
@@ -73,7 +80,7 @@ export default function App() {
     const end = new Date(Date.now() + 7200_000).toISOString()
     const res = await fetch(`${BOOKING_API}/bookings`, {
       method: 'POST',
-      headers: authHeaders(),
+      headers: await authHeaders(),
       body: JSON.stringify({ resource_id: resourceId, start_time: start, end_time: end }),
     })
     if (!res.ok) {
@@ -90,7 +97,7 @@ export default function App() {
   const cancelBooking = async (bookingId: number) => {
     const res = await fetch(`${BOOKING_API}/bookings/${bookingId}`, {
       method: 'DELETE',
-      headers: authHeaders(),
+      headers: await authHeaders(),
     })
     if (!res.ok) {
       setError(`Kunde inte avboka (HTTP ${res.status})`)
@@ -99,19 +106,22 @@ export default function App() {
     loadData()
   }
 
+  if (isLoading) return <p style={{ padding: 40, fontFamily: 'sans-serif' }}>Laddar...</p>
+
   return (
     <div style={{ maxWidth: 800, margin: '40px auto', fontFamily: 'sans-serif', padding: '0 16px' }}>
       <h1>Bokningsportalen</h1>
 
-      <label>
-        Inloggad som (test):{' '}
-        <select value={token} onChange={(e) => setToken(e.target.value)}>
-          <option value="dev-member-1">Medlem 1 (member)</option>
-          <option value="dev-member-2">Medlem 2 (member)</option>
-          <option value="dev-admin">Personal (admin)</option>
-          <option value="">Ej inloggad</option>
-        </select>
-      </label>
+      {!isAuthenticated ? (
+        <button onClick={() => loginWithRedirect()}>Logga in med Auth0</button>
+      ) : (
+        <>
+          <p>
+            Inloggad som: <strong>{user?.email}</strong> (roll: <code>{role}</code>){' '}
+            <button onClick={() => logout({ logoutParams: { returnTo: window.location.origin } })}>
+              Logga ut
+            </button>
+          </p>
 
       {error && <p style={{ color: 'salmon' }}>{error}</p>}
 
@@ -139,6 +149,8 @@ export default function App() {
             </li>
           ))}
         </ul>
+      )}
+        </>
       )}
     </div>
   )
