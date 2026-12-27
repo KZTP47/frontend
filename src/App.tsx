@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useAuth0 } from '@auth0/auth0-react'
 
-// Adresserna till våra två backend-API:er (dvs vi har Go på 8081 och Python på 8082).
-const RESOURCE_API = import.meta.env.VITE_RESOURCE_API || 'http://localhost:8081'
-const BOOKING_API = import.meta.env.VITE_BOOKING_API || 'http://localhost:8082'
+// Docker Compose kör samma image som klustret men använder de lokala tjänsterna.
+const localCompose = import.meta.env.PROD && window.location.origin === 'http://localhost:5173'
+const RESOURCE_API = localCompose ? 'http://localhost:8081' : import.meta.env.VITE_RESOURCE_API || 'http://localhost:8081'
+const BOOKING_API = localCompose ? 'http://localhost:8082' : import.meta.env.VITE_BOOKING_API || 'http://localhost:8082'
 const ROLE_CLAIM = 'https://bokningsportalen.local/role'
 
 // Detta e mallen för en resurs från Go-tjänsten.
