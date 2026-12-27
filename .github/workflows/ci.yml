@@ -57,8 +57,8 @@ jobs:
           context: .
           push: true
           build-args: |
-            VITE_RESOURCE_API=https://resources.158.179.204.250.nip.io
-            VITE_BOOKING_API=https://bookings.158.179.204.250.nip.io
+            VITE_RESOURCE_API=https://resources.13.63.205.10.nip.io
+            VITE_BOOKING_API=https://bookings.13.63.205.10.nip.io
           tags: |
             ghcr.io/kztp47/frontend:latest
             ghcr.io/kztp47/frontend:${{ github.sha }}
