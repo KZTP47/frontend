@@ -27,6 +27,14 @@ type Booking = {
   status: string
 }
 
+// Här bestämmer vi var de fyra rummen ligger på planritningen.
+const rooms = [
+  { id: 1, left: '1.5%', top: '3%', width: '14.5%', height: '32%' },
+  { id: 2, left: '70%', top: '3%', width: '28.5%', height: '37%' },
+  { id: 3, left: '85%', top: '42%', width: '13.5%', height: '21%' },
+  { id: 4, left: '76%', top: '65%', width: '22.5%', height: '32%' },
+]
+
 export default function App() {
   const { isLoading, isAuthenticated, user, loginWithRedirect, logout, getAccessTokenSilently } = useAuth0()
   const role = (user?.[ROLE_CLAIM] as string | undefined) || 'member'
@@ -34,6 +42,15 @@ export default function App() {
   // En egen lista i minnet för bokningarna som hämtas från Python.
   const [bookings, setBookings] = useState<Booking[]>([])
   const [error, setError] = useState('')
+  // Här kommer vi ihåg vilket rum användaren har klickat på.
+  const [selectedRoom, setSelectedRoom] = useState<number | null>(null)
+  // Här kommer vi ihåg datumet och tiderna användaren väljer.
+  const [bookingDate, setBookingDate] = useState('')
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
+
+  // Vi kontrollerar att sluttiden är efter starttiden.
+  const invalidTime = startTime !== '' && endTime !== '' && endTime <= startTime
 
   /*
   En hjälpfunktion som bygger ihop headers (vårt pass "Bearer ..." + att vi skickar JSON)
@@ -46,7 +63,7 @@ export default function App() {
 
   /*
   här hämtar både resurser (från Go) och bokningar (från Python) samtidigt med Promise.all.
-  
+
   Om någon av servrarna nekar åtkomst (t.ex. 401) töms listorna och ett felmeddelande visas.
   */
   const loadData = async () => {
@@ -74,11 +91,12 @@ export default function App() {
 
   /*
   Detta körs när man klickar på knappen "Boka" bredvid en resurs.
-  Skickar ett POST-anrop till Python-tjänsten (1 timme framåt i tiden) och laddar sedan om listan.
+  Skickar resursens ID och användarens valda tider till Python.
   */
   const bookResource = async (resourceId: string) => {
-    const start = new Date(Date.now() + 3600_000).toISOString()
-    const end = new Date(Date.now() + 7200_000).toISOString()
+    // Vi kombinerar valt datum med starttid och sluttid.
+    const start = new Date(`${bookingDate}T${startTime}`).toISOString()
+    const end = new Date(`${bookingDate}T${endTime}`).toISOString()
     const res = await fetch(`${BOOKING_API}/bookings`, {
       method: 'POST',
       headers: await authHeaders(),
@@ -124,33 +142,128 @@ export default function App() {
             </button>
           </p>
 
-      {error && <p style={{ color: 'salmon' }}>{error}</p>}
+          {error && <p style={{ color: 'salmon' }}>{error}</p>}
 
-      <h2>Bokningsbara resurser (från Go)</h2>
-      <ul>
-        {resources.map((r) => (
-          <li key={r.id} style={{ marginBottom: 8 }}>
-            <strong>{r.name}</strong> ({r.type}) - {r.description}{' '}
-            {/* en knapp som anropar bookResource med resursens ID */}
-            <button onClick={() => bookResource(r.id)}>Boka</button>
-          </li>
-        ))}
-      </ul>
+          {/* Här visar vi kontorets planritning */}
+          <figure style={{ margin: '24px 0' }}>
+            <div style={{ position: 'relative' }}>
+              <img
+                src="/kontor.png"
+                alt="Planritning över kontoret med mötesrum och arbetsplatser"
+                width={1500}
+                height={827}
+                style={{ display: 'block', width: '100%', height: 'auto' }}
+              />
 
-      {/* det här är en sektion som visar bokningarna från Python med en Avboka-knapp på varje rad */}
-      <h2>Bokningar (från Python)</h2>
-      {bookings.length === 0 ? (
-        <p>Inga bokningar synliga för denna användare.</p>
-      ) : (
-        <ul>
-          {bookings.map((b) => (
-            <li key={b.id} style={{ marginBottom: 8 }}>
-              Bokning #{b.id} (Resurs {b.resource_id}, ägare: {b.owner_label}){' '}
-              <button onClick={() => cancelBooking(b.id)}>Avboka</button>
-            </li>
-          ))}
-        </ul>
-      )}
+              {/* Vi skapar en klickbar knapp för varje rum */}
+              {rooms.map(({ id, ...area }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={`Rum ${id}`}
+                  aria-pressed={selectedRoom === id}
+                  onClick={() => setSelectedRoom(id)}
+                  style={{
+                    position: 'absolute',
+                    ...area,
+                    cursor: 'pointer',
+                    background: 'transparent',
+                    padding: 0,
+                    border: selectedRoom === id ? '3px solid #1748ad' : 'none',
+                  }}
+                >
+                  <span style={{ background: '#172033', color: 'white', padding: '4px 8px' }}>
+                    {id}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {/* Här visar vi vilket rum användaren har valt */}
+            <p role="status">
+              {selectedRoom === null
+                ? 'Välj ett rum på kartan'
+                : `Du har valt rum ${selectedRoom}`}
+            </p>
+
+            {/* Vi anger vem som skapat bilden och vilken licens den har */}
+            <figcaption style={{ fontSize: '14px', marginTop: '8px' }}>
+              <a href="https://www.conceptdraw.com/samples/building-plans-office-layout">
+                Office Layout Plan Example
+              </a>{' '}
+              © CS Odessa. Oförändrad bild.{' '}
+              <a href="https://creativecommons.org/licenses/by-nc-nd/3.0/">
+                CC BY-NC-ND 3.0
+              </a>
+            </figcaption>
+          </figure>
+
+          {/* Här väljer användaren datum och tid för bokningen */}
+          <fieldset style={{ display: 'grid', gap: 8 }}>
+            <legend>Välj datum och tid</legend>
+
+            <label>
+              Datum{' '}
+              <input
+                type="date"
+                value={bookingDate}
+                onChange={e => setBookingDate(e.target.value)}
+              />
+            </label>
+
+            <label>
+              Starttid{' '}
+              <input
+                type="time"
+                value={startTime}
+                onChange={e => setStartTime(e.target.value)}
+              />
+            </label>
+
+            <label>
+              Sluttid{' '}
+              <input
+                type="time"
+                value={endTime}
+                onChange={e => setEndTime(e.target.value)}
+              />
+            </label>
+
+            {invalidTime && (
+              <p role="alert">Sluttiden måste vara efter starttiden.</p>
+            )}
+          </fieldset>
+
+          <h2>Bokningsbara resurser (från Go)</h2>
+          <ul>
+            {resources.map((r) => (
+              <li key={r.id} style={{ marginBottom: 8 }}>
+                <strong>{r.name}</strong> ({r.type}) - {r.description}{' '}
+                {/* en knapp som anropar bookResource med resursens ID */}
+                <button
+                  disabled={!bookingDate || !startTime || !endTime || invalidTime}
+                  onClick={() => bookResource(r.id)}
+                >
+                  Boka
+                </button>
+              </li>
+            ))}
+          </ul>
+
+          {/* det här är en sektion som visar bokningarna från Python med en Avboka-knapp på varje rad */}
+          <h2>Bokningar (från Python)</h2>
+          {bookings.length === 0 ? (
+            <p>Inga bokningar synliga för denna användare.</p>
+          ) : (
+            <ul>
+              {bookings.map((b) => (
+                <li key={b.id} style={{ marginBottom: 8 }}>
+                  Bokning #{b.id} (Resurs {b.resource_id}, ägare: {b.owner_label}){' '}
+                  <button onClick={() => cancelBooking(b.id)}>Avboka</button>
+                </li>
+              ))}
+            </ul>
+          )}
         </>
       )}
     </div>
