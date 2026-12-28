@@ -35,6 +35,14 @@ const rooms = [
   { id: 4, left: '76%', top: '65%', width: '22.5%', height: '32%' },
 ]
 
+// Här kopplar vi numret på kartan till rätt id i databasen.
+const resourceIdByRoomNumber: Record<number, string> = {
+  1: '1',      // Mötesrum Norr
+  2: 'room-2', // Mötesrum Söder
+  3: 'room-3', // Mötesrum Öster
+  4: 'room-4', // Mötesrum Väster
+}
+
 export default function App() {
   const { isLoading, isAuthenticated, user, loginWithRedirect, logout, getAccessTokenSilently } = useAuth0()
   const role = (user?.[ROLE_CLAIM] as string | undefined) || 'member'
@@ -51,6 +59,22 @@ export default function App() {
 
   // Vi kontrollerar att sluttiden är efter starttiden.
   const invalidTime = startTime !== '' && endTime !== '' && endTime <= startTime
+
+
+  const visibleResources = resources.filter((resource) => {
+    if (!resource.active) {
+      return false
+    }
+
+    // Om vi inte har valt ett rum visar vi alla aktiva resurser.
+    if (selectedRoom === null) {
+      return true
+    }
+
+    const selectedResourceId = resourceIdByRoomNumber[selectedRoom]
+
+    return resource.type === 'room' && resource.id === selectedResourceId
+  })
 
   /*
   En hjälpfunktion som bygger ihop headers (vårt pass "Bearer ..." + att vi skickar JSON)
@@ -235,20 +259,34 @@ export default function App() {
           </fieldset>
 
           <h2>Bokningsbara resurser (från Go)</h2>
+
+          {selectedRoom !== null && visibleResources.length === 0 && (
+            <p role="status">Det valda rummet går inte att boka just nu.</p>
+          )}
+
           <ul>
-            {resources.map((r) => (
-              <li key={r.id} style={{ marginBottom: 8 }}>
-                <strong>{r.name}</strong> ({r.type}) - {r.description}{' '}
-                {/* en knapp som anropar bookResource med resursens ID */}
+            {visibleResources.map((resource) => (
+              <li key={resource.id} style={{ marginBottom: 8 }}>
+
+                {/* Här bokar vi rummet med samma ID som det har i databasen */}
                 <button
+                  type="button"
                   disabled={!bookingDate || !startTime || !endTime || invalidTime}
-                  onClick={() => bookResource(r.id)}
+                  onClick={() => bookResource(resource.id)}
                 >
-                  Boka
-                </button>
+                  Boka {resource.name}
+                </button>{' '}
+
+                {resource.description}
               </li>
             ))}
           </ul>
+
+          {selectedRoom !== null && (
+            <button type="button" onClick={() => setSelectedRoom(null)}>
+              Visa alla resurser
+            </button>
+          )}
 
           {/* det här är en sektion som visar bokningarna från Python med en Avboka-knapp på varje rad */}
           <h2>Bokningar (från Python)</h2>
