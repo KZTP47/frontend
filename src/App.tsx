@@ -149,6 +149,48 @@ export default function App() {
     loadData()
   }
 
+  // Här letar vi i alla resurser. (så att det valda rummet på kartan inte påverkar listan)
+  function getResourceName(resourceId: string) {
+    const bookedResource = resources.find(resource => resource.id === resourceId)
+
+    if (!bookedResource) {
+      return `Resurs ${resourceId}`
+    }
+
+    for (const room of rooms) {
+      if (resourceIdByRoomNumber[room.id] === resourceId) {
+        return `${bookedResource.name} (rum ${room.id})`
+      }
+    }
+
+    return bookedResource.name
+  }
+
+
+  // Här bestämmer vi hur datum och klockslag ska visas på svenska.
+  const dateFormat = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'long' })
+  const timeFormat = new Intl.DateTimeFormat('sv-SE', { timeStyle: 'short' })
+
+  function formatBookingTime(booking: Booking) {
+    const start = new Date(booking.start_time)
+    const end = new Date(booking.end_time)
+
+    const startDate = dateFormat.format(start)
+    const endDate = dateFormat.format(end)
+
+    const fromTime = timeFormat.format(start)
+    const untilTime = timeFormat.format(end)
+
+    // Här kollar vi om bokningen börjar och slutar samma dag.
+    if (startDate === endDate) {
+      return `${startDate} kl. ${fromTime} till ${untilTime}`
+    }
+
+    return `${startDate} kl. ${fromTime} till ${endDate} kl. ${untilTime}`
+  }
+
+
+
   if (isLoading) return <p style={{ padding: 40, fontFamily: 'sans-serif' }}>Laddar...</p>
 
   return (
@@ -288,16 +330,40 @@ export default function App() {
             </button>
           )}
 
-          {/* det här är en sektion som visar bokningarna från Python med en Avboka-knapp på varje rad */}
+          {/* Här visar vi alla bokningar. (bara aktiva bokningar går att avboka) */}
           <h2>Bokningar (från Python)</h2>
           {bookings.length === 0 ? (
             <p>Inga bokningar synliga för denna användare.</p>
           ) : (
-            <ul>
-              {bookings.map((b) => (
-                <li key={b.id} style={{ marginBottom: 8 }}>
-                  Bokning #{b.id} (Resurs {b.resource_id}, ägare: {b.owner_label}){' '}
-                  <button onClick={() => cancelBooking(b.id)}>Avboka</button>
+            <ul style={{ textAlign: 'left', overflowWrap: 'anywhere' }}>
+              {bookings.map((booking) => (
+                <li key={booking.id} style={{ marginBottom: 20 }}>
+
+                  <strong>{getResourceName(booking.resource_id)}</strong>
+
+                  <div>{formatBookingTime(booking)}</div>
+
+                  <div>Bokning #{booking.id} av {booking.owner_label}</div>
+
+                  {/* Här visar vi om bokningen redan är avbokad */}
+                  {booking.status === 'cancelled' && (
+                    <div>Avbokad</div>
+                  )}
+
+                  {/* Vi visar bara avbokningsknappen för aktiva bokningar */}
+                  {booking.status === 'active' && (
+                    <div>
+                      Aktiv
+                      <button
+                        type="button"
+                        style={{ marginLeft: 12 }}
+                        onClick={() => cancelBooking(booking.id)}
+                      >
+                        Avboka bokning #{booking.id}
+                      </button>
+                    </div>
+                  )}
+
                 </li>
               ))}
             </ul>
